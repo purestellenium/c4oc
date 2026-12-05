@@ -14,6 +14,7 @@ import {
 /* The game server: games live here, in memory, keyed by their link's code.
 
    POST /api/games      make a game, answer its code
+   GET  /api/config     what the site needs to know (the captcha's site key)
    GET  /ws?code&pid    a player's or watcher's live connection to a game
    GET  /health         for the host's checks
 
@@ -27,6 +28,10 @@ const PORT = Number(process.env.PORT ?? 5200);
 const SITE = new URL('../build/', import.meta.url);
 /** If set, WebSocket connections must come from this origin. */
 const ORIGIN = process.env.ORIGIN;
+/* Cloudflare Turnstile, a captcha in front of making a game: on when both
+   keys are set (from the Turnstile page of the Cloudflare dashboard). */
+const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || null;
+const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || null;
 const MAX_GAMES = 20_000;
 /** Forget a game nobody is connected to after this long without activity. */
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -55,8 +60,33 @@ function newCode(): string {
 	}
 }
 
+/** Whether Cloudflare vouches for a Turnstile token (each is good once). */
+async function human(token: unknown, req: Request): Promise<boolean> {
+	if (!TURNSTILE_SECRET) return true;
+	if (typeof token !== 'string' || !token || token.length > 2048) return false;
+	const form = new FormData();
+	form.append('secret', TURNSTILE_SECRET);
+	form.append('response', token);
+	// Behind Cloudflare, this is the visitor's own address.
+	const ip = req.headers.get('cf-connecting-ip');
+	if (ip) form.append('remoteip', ip);
+	try {
+		const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+			method: 'POST',
+			body: form,
+			signal: AbortSignal.timeout(10_000)
+		});
+		const out = (await res.json()) as { success?: boolean };
+		return out.success === true;
+	} catch (e) {
+		console.error('turnstile', e);
+		return false;
+	}
+}
+
 async function create(req: Request): Promise<Response> {
-	if (Number(req.headers.get('content-length') ?? 0) > 1024) return new Response('Too large', { status: 413 });
+	// Room for a captcha token (up to 2048 characters) as well as the rest.
+	if (Number(req.headers.get('content-length') ?? 0) > 4096) return new Response('Too large', { status: 413 });
 	if (games.size >= MAX_GAMES) return new Response('Too many games right now', { status: 503 });
 	let body: unknown;
 	try {
@@ -64,9 +94,10 @@ async function create(req: Request): Promise<Response> {
 	} catch {
 		return new Response('Bad JSON', { status: 400 });
 	}
-	const { pid, name, clock } = (body ?? {}) as Record<string, unknown>;
+	const { pid, name, clock, captcha } = (body ?? {}) as Record<string, unknown>;
 	const clean = cleanName(name);
 	if (!isPid(pid) || !clean || !isClockId(clock)) return new Response('Bad request', { status: 400 });
+	if (!(await human(captcha, req))) return new Response('Captcha failed', { status: 403 });
 
 	const code = newCode();
 	const game = new Game(code, clock, { pid, name: clean }, {
@@ -136,6 +167,7 @@ const server = Bun.serve<SocketData>({
 			return new Response('Expected a WebSocket', { status: 426 });
 		}
 		if (url.pathname === '/api/games' && req.method === 'POST') return create(req);
+		if (url.pathname === '/api/config') return Response.json({ turnstile: TURNSTILE_SECRET ? TURNSTILE_SITE_KEY : null });
 		if (url.pathname === '/health') return new Response('ok');
 		if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
 		if (req.method === 'GET' || req.method === 'HEAD') return site(url);

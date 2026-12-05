@@ -91,7 +91,8 @@ export type ServerMessage =
 	| { t: 'state'; s: Snapshot }
 	| { t: 'error'; code: 'not-found' | 'invalid' | 'full'; message: string };
 
-export type CreateRequest = { pid: string; name: string; clock: ClockId };
+/** `captcha`: a Turnstile token, when the server asks for one. */
+export type CreateRequest = { pid: string; name: string; clock: ClockId; captcha?: string };
 export type CreateResponse = { code: string };
 
 /** A player's id: random, kept on their device, and only ever sent to the server. */

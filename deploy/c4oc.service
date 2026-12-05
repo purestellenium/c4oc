@@ -14,6 +14,11 @@ ExecStart=/root/.bun/bin/bun server/index.ts
 Environment=PORT=3000
 # Your site's address: WebSocket connections from anywhere else are refused.
 Environment=ORIGIN=https://c4oc.example.hackclub.app
+# Cloudflare Turnstile (the captcha in front of making a game): the site
+# key and secret from the Turnstile page of the Cloudflare dashboard. Leave
+# them out and there's no captcha.
+#Environment=TURNSTILE_SITE_KEY=
+#Environment=TURNSTILE_SECRET=
 Restart=always
 RestartSec=5
 

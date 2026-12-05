@@ -3,10 +3,12 @@
 	import { goto } from '$app/navigation';
 	import Board from '#lib/components/Board.svelte';
 	import Header from '#lib/components/Header.svelte';
-	import { CLOCKS, DEFAULT_CLOCK, cleanName, isClockId, type ClockId, type CreateResponse } from '#lib/game/protocol.ts';
+	import { CLOCKS, DEFAULT_CLOCK, cleanName, isClockId, type ClockId, type CreateRequest, type CreateResponse } from '#lib/game/protocol.ts';
 	import { emptyBoard, type Cell } from '#lib/game/rules.ts';
 	import { playerId, savedName, saveName } from '#lib/net/identity.ts';
 	import { grow } from '#lib/motion.ts';
+	import { captcha, type Captcha } from '#lib/net/turnstile.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 
 	/* One big button: make a game and go and wait for a friend (the
 	   waiting screen has the link to copy or share). Your name is asked for once and remembered on this device. */
@@ -22,6 +24,9 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let nameInput = $state<HTMLInputElement>();
+	let captchaBox = $state<HTMLElement>();
+	// The captcha in front of making a game, if the server uses one.
+	let check: Promise<Captcha | null> = Promise.resolve(null);
 
 	// A game in progress behind the button, to show what it looks like.
 	const demo: Cell[] = (() => {
@@ -37,7 +42,22 @@
 		askName = !name;
 		const saved = localStorage.getItem(CLOCK_KEY);
 		if (isClockId(saved)) clock = saved;
+		check = captcha(captchaBox!, theme.name === 'paper' ? 'light' : 'dark').catch((e) => {
+			console.error(e);
+			return null;
+		});
+		return () => void check.then((c) => c?.destroy());
 	});
+
+	/** The captcha's token, or none if it isn't in use; gives up after a while. */
+	async function captchaToken(): Promise<string | undefined> {
+		const c = await check;
+		if (!c) return undefined;
+		const timeout = new Promise<never>((_, reject) =>
+			setTimeout(() => reject(new Error('captcha timed out')), 30_000)
+		);
+		return Promise.race([c.token(), timeout]);
+	}
 
 	function chooseClock(id: ClockId) {
 		clock = id;
@@ -83,11 +103,27 @@
 		}
 		busy = true;
 		try {
+			let token: string | undefined;
+			try {
+				token = await captchaToken();
+			} catch (e) {
+				console.error(e);
+				error = "The bot check didn't finish. Try again?";
+				busy = false;
+				return;
+			}
 			const res = await fetch('/api/games', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ pid: playerId(), name, clock })
+				body: JSON.stringify({ pid: playerId(), name, clock, captcha: token } satisfies CreateRequest)
 			});
+			// Each token is good once: get a fresh one ready for another try.
+			void check.then((c) => c?.reset());
+			if (res.status === 403) {
+				error = "Couldn't check you're not a bot. Try again?";
+				busy = false;
+				return;
+			}
 			if (!res.ok) throw new Error(await res.text());
 			const { code } = (await res.json()) as CreateResponse;
 			saveName(name);
@@ -157,6 +193,9 @@
 				>
 			</button>
 		</div>
+
+		<!-- Turnstile: empty unless it needs you to tick a box. -->
+		<div class="captcha" bind:this={captchaBox}></div>
 
 		<p class="meta">
 			{#if name && !askName}
@@ -266,6 +305,10 @@
 		stroke-width: 1.5;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+
+	.captcha:empty {
+		display: none;
 	}
 
 	.meta {
