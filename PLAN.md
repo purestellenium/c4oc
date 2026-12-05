@@ -6,7 +6,7 @@ Visual mockups: https://claude.ai/artifact/91wyuQ21VCutVKYKWho1ge (artboards A "
 
 ## Look
 
-- **Style:** printed depth, in the manner of hackclub/phantom's spinning wheel (`src/lib/components/pass/wheel.gl.ts`). Each part is flat paint with a gentle light falloff from an upper-left light, a light edge line where it faces the light and a dark one where it turns away, and flat offset cast shadows. The board's front shadows the pieces sitting in its holes.
+- **Style:** printed depth, in the manner of hackclub/phantom's spinning wheel (`src/lib/components/pass/wheel.gl.ts` in that repo). Each part is flat paint with a gentle light falloff from an upper-left light, a light edge line where it faces the light and a dark one where it turns away, and flat offset cast shadows. The board's front shadows the pieces sitting in its holes.
 - **Pieces:** ridged checkers (outer rim, a soft dithered fold, a recessed face).
 - **Pixels:** fine, 2px cells (board drawn at 256×240 logical px, scaled up without smoothing).
 - **Color:** a 4×4 Bayer dither over an 8-step ramp per ink. Ramps run from a warm plum (`#3a3142`) through the ink to cream (`#f6efe3`), with no true black. Edge lines feather over about 2px.
@@ -14,7 +14,7 @@ Visual mockups: https://claude.ai/artifact/91wyuQ21VCutVKYKWho1ge (artboards A "
 - **Themes:** follow the system light/dark setting, with a remembered toggle to override it.
   - **Warm Night** (dark): page ink `#6f6872`, page light about 0.20, shadow ×0.70, edge strength 0.85.
   - **Paper** (light): page ink `#b9a9b4`, page light about 0.90, shadow ×0.80, edge strength 0.80.
-- **UI font:** Geist Pixel, Square style (Vercel, SIL OFL), vendored in `src/lib/assets/fonts/geist-pixel/`. It has one weight, so no faux bold.
+- **UI font:** Geist Pixel, Square style (Vercel, SIL OFL), vendored in `asm/assets/`. It has one weight, so no faux bold.
 - **Accessibility:** optional pressed-in symbols on pieces (off by default).
 
 ## Feel

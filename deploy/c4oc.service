@@ -7,9 +7,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# Where the repo is checked out, and `which bun`.
+# Where the repo is checked out. The server is one static binary, no runtime.
 WorkingDirectory=/root/c4oc
-ExecStart=/root/.bun/bin/bun server/index.ts
+ExecStart=/root/c4oc/asm/build/c4oc
 # The port you give the Domains tab of the Nest dashboard.
 Environment=PORT=3000
 # Your site's address: WebSocket connections from anywhere else are refused.
