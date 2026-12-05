@@ -25,7 +25,7 @@
 		<span class="chip {piece}" aria-hidden="true"></span>
 		{#key side.name}
 			<span class="name" class:rise={side.name !== null}>
-				{side.name ?? 'Waiting…'}{#if side.you}<span class="you"> (you)</span>{/if}
+				{side.name ?? 'Waiting…'}{#if side.you}<span class="you">{' (you)'}</span>{/if}
 				{#if side.away}<span class="visually-hidden"> (disconnected)</span>{/if}
 			</span>
 		{/key}

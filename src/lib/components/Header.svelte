@@ -64,7 +64,9 @@
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		grid-template-areas: 'mark center toggle';
-		align-items: center;
+		/* The wordmark and buttons sit at the same height on every page,
+		   however tall the middle (the players, in a game) grows. */
+		align-items: start;
 		gap: 12px 16px;
 		padding: 14px 20px;
 		pointer-events: none;
@@ -80,6 +82,8 @@
 		grid-area: center;
 		display: flex;
 		justify-content: center;
+		align-items: center;
+		min-height: 44px;
 		min-width: 0;
 	}
 
@@ -101,6 +105,10 @@
 		letter-spacing: 3px;
 		text-decoration: none;
 		justify-self: start;
+		/* As tall as the buttons, with the letters centred on them. */
+		display: flex;
+		align-items: center;
+		height: 44px;
 	}
 
 	.r {
