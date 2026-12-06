@@ -261,7 +261,8 @@ describe('http', () => {
 		for (const [path, type] of [
 			['/', 'text/html'],
 			['/g/abcde', 'text/html'],
-			['/syscalls.js', 'text/javascript'],
+			// No JS files: the glue is inline in the shell, so this is the shell.
+			['/syscalls.js', 'text/html'],
 			['/client.wasm', 'application/wasm'],
 			['/font.woff2', 'font/woff2'],
 			['/favicon.svg', 'image/svg+xml']
@@ -424,6 +425,14 @@ describe('websocket', () => {
 		b.close();
 	});
 
+	test('names lose all of \\p{C}, unassigned code points included', async () => {
+		// U+0378 is unassigned (Cn), U+00AD a soft hyphen (Cf), U+E000 private use (Co).
+		const code = await newGame('none', 'Zo\u0378\u00ADë\uE000 🎲');
+		const a = new Client(code, A);
+		expect((await a.snap()).names[0]).toBe('Zoë 🎲');
+		a.close();
+	});
+
 	test('a player who drops out pauses the game; the win cannot be claimed yet', async () => {
 		const { a, b } = await started('3+2');
 		b.close();
@@ -447,6 +456,54 @@ describe('websocket', () => {
 		a.close();
 		b2.close();
 	});
+
+	/* The real timers, waited out in real time (CI has the time): the 30 s
+	   grace before a claim, and a 30 s move clock running out. Both at once,
+	   so the suite waits about 31 s rather than a minute. */
+	test.concurrent(
+		'after 30 s away, the win can be claimed',
+		async () => {
+			const { a, b, sa } = await started('none');
+			b.close();
+			await b.closed;
+			await a.settle();
+			await Bun.sleep(30_500);
+			a.send('C');
+			const s = await a.settle();
+			expect(s.phase).toBe(2);
+			expect(s.endKind).toBe(4);
+			expect(s.endWinner).toBe(0);
+			expect(s.score).toEqual([1, 0]);
+			expect(sa.phase).toBe(1);
+			a.close();
+		},
+		45_000
+	);
+
+	test.concurrent(
+		'a 30 s move clock runs out and the other player wins',
+		async () => {
+			const { a, b, sa } = await started('move30');
+			const mover = sa.turn;
+			const deadline = Date.now() + 33_000;
+			let s = sa;
+			while (s.phase !== 2 && Date.now() < deadline) {
+				await Bun.sleep(500);
+				while (a.queue.length) {
+					const m = a.queue.shift()!;
+					if (m.t === 'S') s = m.s;
+				}
+			}
+			expect(s.phase).toBe(2);
+			expect(s.endKind).toBe(3);
+			expect(s.endWinner).toBe(mover === 0 ? 1 : 0);
+			expect(s.remaining[mover]).toBe(0);
+			expect(s.score[mover === 0 ? 1 : 0]).toBe(1);
+			a.close();
+			b.close();
+		},
+		45_000
+	);
 
 	test('oversized frames get closed with 1009', async () => {
 		const code = await newGame();

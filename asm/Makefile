@@ -12,7 +12,6 @@ WAT2WASM ?= wat2wasm
 
 CLIENT_WAT ?= client.wat
 INDEX_HTML ?= index.html
-SYSCALLS_JS ?= syscalls.js
 FONT_WOFF2 ?= assets/GeistPixel-Square.woff2
 FAVICON_SVG ?= assets/favicon.svg
 
@@ -26,10 +25,9 @@ build:
 build/client.wasm: $(CLIENT_WAT) | build
 	$(WAT2WASM) --enable-all -o $@ $<
 
-build/c4oc.o: server.asm build/client.wasm $(INDEX_HTML) $(SYSCALLS_JS) $(FONT_WOFF2) $(FAVICON_SVG) | build
+build/c4oc.o: server.asm build/client.wasm $(INDEX_HTML) $(FONT_WOFF2) $(FAVICON_SVG) | build
 	$(NASM) -f elf64 \
 		-DINDEX_HTML='"$(INDEX_HTML)"' \
-		-DSYSCALLS_JS='"$(SYSCALLS_JS)"' \
 		-DCLIENT_WASM='"build/client.wasm"' \
 		-DFONT_WOFF2='"$(FONT_WOFF2)"' \
 		-DFAVICON_SVG='"$(FAVICON_SVG)"' \

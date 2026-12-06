@@ -12,8 +12,7 @@ the socket. All integers are little-endian.
 | `GET /api/config` | `{"turnstile":"<site key>"}` or `{"turnstile":null}` |
 | `POST /api/games`, JSON body `{"pid":"<uuid>","name":"…","clock":"none\|move30\|3+2\|5+3","captcha":"…"}` | `{"code":"abcde"}`; 400 bad request, 403 captcha failed, 413 too large (>4096), 503 too many games |
 | `GET /ws?code=abcde&pid=<uuid>` with Upgrade | WebSocket (101) |
-| `GET /index.html`, `/` and any other path not below | `index.html` (the app shell) |
-| `GET /syscalls.js` | the JS glue |
+| `GET /index.html`, `/` and any other path not below | `index.html` (the app shell, with the JS glue inline in it) |
 | `GET /client.wasm` | the client, `application/wasm` |
 | `GET /font.woff2` | Geist Pixel Square |
 | `GET /favicon.svg` | the icon |

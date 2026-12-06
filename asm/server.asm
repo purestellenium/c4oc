@@ -42,9 +42,6 @@ bits 64
 %ifndef INDEX_HTML
 %define INDEX_HTML "index.html"
 %endif
-%ifndef SYSCALLS_JS
-%define SYSCALLS_JS "syscalls.js"
-%endif
 %ifndef CLIENT_WASM
 %define CLIENT_WASM "build/client.wasm"
 %endif
@@ -196,8 +193,6 @@ section .rodata
 ; Yes, the site is inside the server. One file to deploy. Very 1997.
 f_index:   incbin INDEX_HTML
 f_index_len equ $ - f_index
-f_js:      incbin SYSCALLS_JS
-f_js_len equ $ - f_js
 f_wasm:    incbin CLIENT_WASM
 f_wasm_len equ $ - f_wasm
 f_font:    incbin FONT_WOFF2
@@ -246,7 +241,6 @@ st_503: db "503 Service Unavailable", 0
 ct_text: db "text/plain; charset=utf-8", 0
 ct_json: db "application/json", 0
 ct_html: db "text/html; charset=utf-8", 0
-ct_js:   db "text/javascript; charset=utf-8", 0
 ct_wasm: db "application/wasm", 0
 ct_font: db "font/woff2", 0
 ct_svg:  db "image/svg+xml", 0
@@ -280,7 +274,6 @@ p_games:    db "/api/games", 0
 p_config:   db "/api/config", 0
 p_health:   db "/health", 0
 p_api:      db "/api/", 0
-p_js:       db "/syscalls.js", 0
 p_wasm:     db "/client.wasm", 0
 p_font:     db "/font.woff2", 0
 p_svg:      db "/favicon.svg", 0
@@ -354,19 +347,10 @@ s_success: db '"success":true'
 s_success_len equ $ - s_success
 
 ; ------------------------------------------------------------- unicode ----
-; Code points cleanName strips: \p{C}, or near enough. Cc, the Cf that
-; matter, surrogates, private use, and the noncharacters we can be bothered
-; to list. (Unassigned code points, Cn, would need the whole Unicode
-; database. We are not incbin'ing the Unicode database. Probably.)
-ctrl_ranges:
-    dd 0x0000, 0x001F,  0x007F, 0x009F,  0x00AD, 0x00AD,  0x0600, 0x0605
-    dd 0x061C, 0x061C,  0x06DD, 0x06DD,  0x070F, 0x070F,  0x0890, 0x0891
-    dd 0x08E2, 0x08E2,  0x180E, 0x180E,  0x200B, 0x200F,  0x202A, 0x202E
-    dd 0x2060, 0x2064,  0x2066, 0x206F,  0xD800, 0xDFFF,  0xE000, 0xF8FF
-    dd 0xFDD0, 0xFDEF,  0xFEFF, 0xFEFF,  0xFFF9, 0xFFFB,  0xFFFE, 0xFFFF
-    dd 0x110BD, 0x110BD, 0x110CD, 0x110CD, 0x13430, 0x1343F, 0x1BCA0, 0x1BCA3
-    dd 0x1D173, 0x1D17A, 0xE0001, 0xE0001, 0xE0020, 0xE007F, 0xF0000, 0x10FFFF
-ctrl_ranges_n equ ($ - ctrl_ranges) / 8
+; Code points cleanName strips: all of \p{C}, unassigned (Cn) included.
+; Yes, that means the Unicode database, or the 741 ranges of it we need,
+; generated from Node's own regex engine. See unicode_c.inc.
+%include "unicode_c.inc"
 
 ; What JavaScript's \s still matches once the controls are gone.
 space_ranges:
@@ -1489,6 +1473,39 @@ utf8_put:
     pop rax
     ret
 
+; is_c(edi=cp) -> eax 1/0: is it in \p{C}? Binary search over uni_c,
+; because 741 ranges times every byte of every name is a lot of cmp.
+is_c:
+    push rcx
+    push rdx
+    push rsi
+    xor ecx, ecx                    ; lo
+    mov edx, uni_c_count            ; hi (exclusive)
+.l:
+    cmp ecx, edx
+    jae .no
+    lea esi, [rcx + rdx]
+    shr esi, 1                      ; mid
+    cmp edi, [uni_c + rsi * 8]
+    jb .lower
+    cmp edi, [uni_c + rsi * 8 + 4]
+    jbe .yes
+    lea ecx, [rsi + 1]
+    jmp .l
+.lower:
+    mov edx, esi
+    jmp .l
+.yes:
+    mov eax, 1
+    jmp .out
+.no:
+    xor eax, eax
+.out:
+    pop rsi
+    pop rdx
+    pop rcx
+    ret
+
 ; in_ranges(edi=cp, rsi=table, ecx=count) -> eax 1/0
 in_ranges:
     push rcx
@@ -1539,9 +1556,7 @@ clean_name:
     jae .end
     call utf8_next
     mov edi, eax
-    mov rsi, ctrl_ranges
-    mov ecx, ctrl_ranges_n
-    call in_ranges
+    call is_c
     test eax, eax
     jnz .loop
     mov rsi, space_ranges
@@ -3118,15 +3133,9 @@ http_process:
     mov r8d, b_method_len
     jmp .text
 .static:
-    mov rsi, p_js
-    call path_is
-    test eax, eax
-    jz .s2
-    mov rdx, ct_js
-    mov rcx, f_js
-    mov r8d, f_js_len
-    jmp .file
-.s2:
+    ; (There used to be a /syscalls.js here. Karim said no JS files. The
+    ; JavaScript now lives inside index.html, which is not a JS file, and
+    ; we will hear no further questions.)
     mov rsi, p_wasm
     call path_is
     test eax, eax
