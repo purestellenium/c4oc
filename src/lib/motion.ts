@@ -9,6 +9,7 @@ const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-re
 /** Open and close by height, fading too, so what is below glides rather
     than jumps. For fields and settings that push the layout about. */
 export function grow(node: HTMLElement, { duration = 220 } = {}): TransitionConfig {
+	if (duration === 0) return { duration: 0 };
 	if (still()) return { duration: 120, css: (t) => `opacity:${t}` };
 	const style = getComputedStyle(node);
 	const height = node.offsetHeight;

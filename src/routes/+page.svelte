@@ -15,10 +15,15 @@
 
 	const CLOCK_KEY = 'c4oc:clock';
 
-	let headerHeight = $state(72);
+	// 0 until measured; until then the CSS below places the hero.
+	let headerHeight = $state(0);
 	let heroHeight = $state(240);
 	let name = $state('');
-	let askName = $state(false);
+	// The name field is in the page from the start (the build can't know
+	// your name), and hidden before the first paint if you have one saved
+	// (html[data-named], from app.html), so it never pops open or shut.
+	let askName = $state(true);
+	let settled = $state(false);
 	let clock = $state<ClockId>(DEFAULT_CLOCK);
 	let showSettings = $state(false);
 	let busy = $state(false);
@@ -40,6 +45,7 @@
 		name = savedName();
 		// Ask once; the field stays open while you type, however short the name.
 		askName = !name;
+		tick().then(() => (settled = true));
 		const saved = localStorage.getItem(CLOCK_KEY);
 		if (isClockId(saved)) clock = saved;
 		check = captcha(captchaBox!, theme.name === 'paper' ? 'light' : 'dark').catch((e) => {
@@ -138,17 +144,17 @@
 
 <svelte:head><title>c4oc · Connect 4 with a friend</title></svelte:head>
 
-<Board board={demo} turn={1} interactive={false} top={headerHeight + heroHeight + 12} bottom={24} />
+<Board board={demo} turn={1} interactive={false} top={(headerHeight || 72) + heroHeight + 12} bottom={24} />
 
 <Header bind:height={headerHeight} />
 
-<main style:top="{headerHeight}px" bind:clientHeight={heroHeight}>
+<main style:top={headerHeight ? `${headerHeight}px` : null} bind:clientHeight={heroHeight}>
 	<form class="hero rise" onsubmit={play}>
 		<h1>Connect 4, instantly.</h1>
 		<p class="lede">Send a link, play a friend.</p>
 
 		{#if askName}
-			<div class="name" transition:grow>
+			<div class="name" class:pre={!settled} transition:grow={{ duration: settled ? 220 : 0 }}>
 				<label for="name">Your name</label>
 				<input
 					id="name"
@@ -228,6 +234,8 @@
 <style>
 	main {
 		position: fixed;
+		/* The header's height (see Header.svelte) until it's measured. */
+		top: 72px;
 		left: 0;
 		right: 0;
 		z-index: 1;
@@ -237,12 +245,23 @@
 		pointer-events: none;
 	}
 
+	@media (max-width: 720px) {
+		main {
+			top: 76px;
+		}
+	}
+
+	:global(html[data-named]) .name.pre {
+		display: none;
+	}
+
 	.hero {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 12px;
 		max-width: 520px;
+		min-width: 0;
 		text-align: center;
 		pointer-events: auto;
 	}
@@ -261,10 +280,18 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+		max-width: 100%;
 	}
 
+	.name label {
+		white-space: nowrap;
+	}
+
+	/* The field gives way on a narrow screen, so the label stays on one line. */
 	.name input {
 		width: 14em;
+		min-width: 0;
+		flex: 0 1 auto;
 	}
 
 	.icon-btn {

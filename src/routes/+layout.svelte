@@ -298,4 +298,11 @@
 			animation-name: c4-fade;
 		}
 	}
+
+	/* Until the font is in (see app.html), arrivals wait at their start:
+	   hidden, so the swap from the fallback font happens out of sight. */
+	:global(html[data-loading] .rise),
+	:global(html[data-loading] .fade-in) {
+		animation-play-state: paused;
+	}
 </style>

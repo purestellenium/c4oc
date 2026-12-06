@@ -15,7 +15,21 @@
 				}
 				root.dataset.theme = theme;
 				if (localStorage.getItem('c4oc:symbols') === '1') root.dataset.symbols = '';
+				// Whether we know your name yet, so the home page lays out right
+				// from the start rather than opening the name field after.
+				if (localStorage.getItem('c4oc:name')) root.dataset.named = '';
 			} catch (e) {}
+			// Hold the arrivals until the pixel font is in (or a moment has
+			// passed), so nothing lands and then shifts when the font swaps.
+			document.documentElement.dataset.loading = '';
+			document.addEventListener('DOMContentLoaded', function () {
+				var done = function () {
+					delete document.documentElement.dataset.loading;
+				};
+				setTimeout(done, 1200);
+				if (document.fonts && document.fonts.load) document.fonts.load("16px 'Geist Pixel'").then(done, done);
+				else done();
+			});
 		</script>
 		%sveltekit.head%
 	</head>
