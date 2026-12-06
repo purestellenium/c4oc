@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { Subprocess } from 'bun';
+import { after, before, describe, test } from 'node:test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { expect } from './expect.ts';
 
 /* The assembly server, from the outside: spawn asm/build/c4oc (build it
    first with `make -C asm`) on a port the kernel picks, and talk to it the
@@ -11,26 +13,24 @@ const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C = '00000000-0000-4000-8000-00000000000c';
 
-let proc: Subprocess<'ignore', 'pipe', 'inherit'>;
+let proc: ChildProcess;
 let base = '';
 
-beforeAll(async () => {
+before(async () => {
 	const env: Record<string, string> = { PORT: '0', HOST: '127.0.0.1' };
-	proc = Bun.spawn([BIN], { env, stdout: 'pipe', stderr: 'inherit' });
-	const reader = proc.stdout.getReader();
+	proc = spawn(BIN, [], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 	let text = '';
-	while (!text.includes('\n')) {
-		const { value, done } = await reader.read();
-		if (done) throw new Error(`server exited: ${text}`);
-		text += new TextDecoder().decode(value);
+	for await (const chunk of proc.stdout!) {
+		text += chunk.toString();
+		if (text.includes('\n')) break;
 	}
-	reader.releaseLock();
+	if (!text.includes('\n')) throw new Error(`server exited: ${text}`);
 	const port = /localhost:(\d+)/.exec(text)?.[1];
 	if (!port) throw new Error(`no banner: ${text}`);
 	base = `127.0.0.1:${port}`;
 });
 
-afterAll(() => {
+after(() => {
 	proc?.kill();
 });
 
@@ -155,7 +155,7 @@ class Client {
 	/** Skip to the latest snapshot once things go quiet. */
 	async settle(): Promise<Snap> {
 		let s = await this.snap();
-		await Bun.sleep(60);
+		await sleep(60);
 		while (this.queue.length) {
 			const m = this.queue.shift()!;
 			if (m.t === 'S') s = m.s;
@@ -457,59 +457,53 @@ describe('websocket', () => {
 		b2.close();
 	});
 
-	/* The real timers, waited out in real time (CI has the time): the 30 s
-	   grace before a claim, and a 30 s move clock running out. Both at once,
-	   so the suite waits about 31 s rather than a minute. */
-	test.concurrent(
-		'after 30 s away, the win can be claimed',
-		async () => {
-			const { a, b, sa } = await started('none');
-			b.close();
-			await b.closed;
-			await a.settle();
-			await Bun.sleep(30_500);
-			a.send('C');
-			const s = await a.settle();
-			expect(s.phase).toBe(2);
-			expect(s.endKind).toBe(4);
-			expect(s.endWinner).toBe(0);
-			expect(s.score).toEqual([1, 0]);
-			expect(sa.phase).toBe(1);
-			a.close();
-		},
-		45_000
-	);
-
-	test.concurrent(
-		'a 30 s move clock runs out and the other player wins',
-		async () => {
-			const { a, b, sa } = await started('move30');
-			const mover = sa.turn;
-			const deadline = Date.now() + 33_000;
-			let s = sa;
-			while (s.phase !== 2 && Date.now() < deadline) {
-				await Bun.sleep(500);
-				while (a.queue.length) {
-					const m = a.queue.shift()!;
-					if (m.t === 'S') s = m.s;
-				}
-			}
-			expect(s.phase).toBe(2);
-			expect(s.endKind).toBe(3);
-			expect(s.endWinner).toBe(mover === 0 ? 1 : 0);
-			expect(s.remaining[mover]).toBe(0);
-			expect(s.score[mover === 0 ? 1 : 0]).toBe(1);
-			a.close();
-			b.close();
-		},
-		45_000
-	);
-
 	test('oversized frames get closed with 1009', async () => {
 		const code = await newGame();
 		const a = new Client(code, A);
 		await a.snap();
 		a.ws.send(new Uint8Array(2000));
 		expect((await a.closed).code).toBe(1009);
+	});
+});
+
+/* The real timers, waited out in real time (CI has the time): the 30 s grace
+   before a claim, and a 30 s move clock running out. Both at once, so the
+   suite waits about 31 s rather than a minute. */
+describe('timers', { concurrency: true }, () => {
+	test('after 30 s away, the win can be claimed', { timeout: 45_000 }, async () => {
+		const { a, b, sa } = await started('none');
+		b.close();
+		await b.closed;
+		await a.settle();
+		await sleep(30_500);
+		a.send('C');
+		const s = await a.settle();
+		expect(s.phase).toBe(2);
+		expect(s.endKind).toBe(4);
+		expect(s.endWinner).toBe(0);
+		expect(s.score).toEqual([1, 0]);
+		expect(sa.phase).toBe(1);
+		a.close();
+	});
+
+	test('a 30 s move clock runs out and the other player wins', { timeout: 45_000 }, async () => {
+		const { a, b, sa } = await started('move30');
+		const mover = sa.turn;
+		const deadline = Date.now() + 33_000;
+		let s = sa;
+		while (s.phase !== 2 && Date.now() < deadline) {
+			await sleep(500);
+			while (a.queue.length) {
+				const m = a.queue.shift()!;
+				if (m.t === 'S') s = m.s;
+			}
+		}
+		expect(s.phase).toBe(2);
+		expect(s.endKind).toBe(3);
+		expect(s.endWinner).toBe(mover === 0 ? 1 : 0);
+		expect(s.remaining[mover]).toBe(0);
+		expect(s.score[mover === 0 ? 1 : 0]).toBe(1);
+		a.close();
+		b.close();
 	});
 });

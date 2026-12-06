@@ -39,9 +39,6 @@ bits 64
 ; ----------------------------------------------------------------- files ----
 ; The Makefile tells us where these are; the defaults are for running nasm
 ; from asm/ by hand.
-%ifndef INDEX_HTML
-%define INDEX_HTML "index.html"
-%endif
 %ifndef CLIENT_WASM
 %define CLIENT_WASM "build/client.wasm"
 %endif
@@ -191,7 +188,8 @@ section .rodata
 
 ; ------------------------------------------------------- the whole site ----
 ; Yes, the site is inside the server. One file to deploy. Very 1997.
-f_index:   incbin INDEX_HTML
+f_index:
+%include "page.inc"
 f_index_len equ $ - f_index
 f_wasm:    incbin CLIENT_WASM
 f_wasm_len equ $ - f_wasm
@@ -3133,9 +3131,6 @@ http_process:
     mov r8d, b_method_len
     jmp .text
 .static:
-    ; (There used to be a /syscalls.js here. Karim said no JS files. The
-    ; JavaScript now lives inside index.html, which is not a JS file, and
-    ; we will hear no further questions.)
     mov rsi, p_wasm
     call path_is
     test eax, eax

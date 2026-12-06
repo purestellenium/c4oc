@@ -57,7 +57,7 @@ Guests can play instantly. Signing in gives:
 
 - **Frontend:** SvelteKit + TypeScript.
 - **Board:** a WebGL2 fragment shader drawing the whole scene at 2px cells, ported from the mockup's Canvas 2D renderer.
-- **Realtime:** a custom Node/Bun WebSocket server is authoritative. It owns game state, validates every move, and syncs players and spectators. It later handles matchmaking and ratings.
+- **Realtime:** the x86-64 server in `asm/server.asm` is authoritative. It owns game state, validates every move, and syncs players and spectators. It later handles matchmaking and ratings.
 - **Data:** Postgres (accounts, games, moves, ratings).
 - **Hosting:** Hack Club Nest.
 

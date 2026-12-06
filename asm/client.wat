@@ -4,7 +4,7 @@
 ;; decoder, the pages (home, a game at a link, hot-seat practice), the HTML
 ;; for the panels, the clocks, name cleaning, the board's physics and a
 ;; software rasterizer that prints the old WebGL fragment shader pixel for
-;; pixel into a framebuffer in linear memory. JavaScript (inline in index.html) is
+;; pixel into a framebuffer in linear memory. JavaScript (inline in the page, page.inc) is
 ;; the kernel: it moves bytes between this module and the browser and
 ;; decides nothing.
 ;;
