@@ -10,6 +10,7 @@ type Matchers = {
 	toMatch(re: RegExp): void;
 	toStartWith(prefix: string): void;
 	toBeLessThan(n: number | bigint): void;
+	toBeGreaterThan(n: number | bigint): void;
 	not: { toBe(want: unknown): void };
 };
 
@@ -25,6 +26,7 @@ export function expect(got: unknown): Matchers {
 		toMatch: (re) => assert.match(String(got), re),
 		toStartWith: (prefix) => assert.ok(String(got).startsWith(prefix), `expected ${String(got)} to start with ${prefix}`),
 		toBeLessThan: (n) => assert.ok((got as number) < (n as number), `expected ${String(got)} < ${String(n)}`),
+		toBeGreaterThan: (n) => assert.ok((got as number) > (n as number), `expected ${String(got)} > ${String(n)}`),
 		not: { toBe: (want) => assert.ok(!Object.is(got, want), `expected anything but ${String(want)}`) }
 	};
 }
